@@ -1,11 +1,22 @@
 import { noNode, noNavegador, nodeCrypto } from "./comum";
 
 /**
- * Gera bytes aleatórios criptograficamente seguros.
- * @param tamanho Número de bytes a serem gerados
- * @returns Array de bytes aleatórios
+ * Gera bytes aleatórios criptograficamente seguros, em texto hexadecimal, como na realização llvm.
+ * @param tamanho Número de bytes a serem gerados (o resultado terá o dobro de caracteres)
+ * @returns Texto hexadecimal aleatório
  */
-export function gerarBytesAleatorios(interpretador: any, tamanho: number): Uint8Array {
+export function gerarBytesAleatorios(interpretador: any, tamanho: number): string {
+    return bytesParaHex(bytesAleatorios(tamanho));
+}
+
+function bytesParaHex(bytes: Uint8Array): string {
+    return Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+}
+
+/** Bytes aleatórios criptograficamente seguros. */
+function bytesAleatorios(tamanho: number): Uint8Array {
     if (noNode && nodeCrypto) {
         return new Uint8Array(nodeCrypto.randomBytes(tamanho));
     }
@@ -25,10 +36,7 @@ export function gerarBytesAleatorios(interpretador: any, tamanho: number): Uint8
  * @returns String hexadecimal aleatória
  */
 export function gerarTextoAleatorio(interpretador: any, tamanho: number): string {
-    const bytes = gerarBytesAleatorios(interpretador, tamanho);
-    return Array.from(bytes)
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join('');
+    return bytesParaHex(bytesAleatorios(tamanho));
 }
 
 /**
@@ -45,7 +53,7 @@ export function gerarUuid(): string {
     }
     
     // Fallback: gera UUID v4 manualmente
-    const bytes = gerarBytesAleatorios(null, 16);
+    const bytes = bytesAleatorios(16);
     bytes[6] = (bytes[6] & 0x0f) | 0x40; // Versão 4
     bytes[8] = (bytes[8] & 0x3f) | 0x80; // Variante RFC4122
     
