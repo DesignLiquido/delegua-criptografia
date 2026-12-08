@@ -16,12 +16,10 @@ export interface OpcoesCriptografiaMeninoDoAcre {
 const vogais = ['a', 'e', 'i', 'o', 'u'];
 
 // --- Mapeamento Rúnico ---
-const mapaRunico: Record<string, string> = {
-  a: "ᚠ", b: "ᚢ", c: "ᚦ", d: "ᚨ", e: "ᚱ", f: "ᚲ", g: "ᚷ",
-  h: "ᚹ", i: "ᚺ", j: "ᚾ", k: "ᛁ", l: "ᛃ", m: "ᛇ", n: "ᛈ",
-  o: "ᛉ", p: "ᛋ", q: "ᛏ", r: "ᛒ", s: "ᛖ", t: "ᛗ", u: "ᛚ",
-  v: "ᛜ", w: "ᛞ", x: "ᛟ", y: "ᚤ", z: "ᚣ",
-};
+// Como na realização llvm: a–z → U+16A0–U+16B9, na ordem do alfabeto.
+const mapaRunico: Record<string, string> = Object.fromEntries(
+  [..."abcdefghijklmnopqrstuvwxyz"].map((letra, indice) => [letra, String.fromCodePoint(0x16a0 + indice)])
+);
 
 // --- Mapeamento Alquímico ---
 const mapaAlquimico: Record<string, string> = {
