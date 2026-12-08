@@ -1,8 +1,9 @@
+import * as crypto from 'crypto';
 import { md5, sha1, sha256, sha512, hmacSha256, hmacSha512 } from '../fontes/hashes';
 import { gerarBytesAleatorios, gerarTextoAleatorio, gerarUuid } from '../fontes/aleatorios';
 import { codificarBase64, decodificarBase64 } from '../fontes/base64';
 import { criptografarAes256, descriptografarAes256 } from '../fontes/aes';
-import { gerarParChavesRsa, gerarParChavesRsaAssinatura, criptografarRsa, descriptografarRsa, assinarRsa, verificarAssinaturaRsa } from '../fontes/rsa';
+import { gerarParChavesRsa, gerarParChavesRsaAssinatura, criptografarRsa, descriptografarRsa, assinarRsa, verificarAssinaturaRsa, gerarChavePrivadaRsa, derivarChavePublicaRsa } from '../fontes/rsa';
 import { derivarChavePbkdf2 } from '../fontes/pbkdf2';
 import { gerarSalt } from '../fontes/salt';
 import { cifrarXor, decifrarXor, rot13, rotN, decifrarRotN } from '../fontes/educacionais';
@@ -75,10 +76,10 @@ describe('Funções HMAC', () => {
 });
 
 describe('Geração de Dados Aleatórios', () => {
-    it('gerarBytesAleatorios deve gerar buffer do tamanho correto', () => {
+    it('gerarBytesAleatorios deve gerar texto hexadecimal, como na realização llvm', () => {
         const bytes = gerarBytesAleatorios(undefined, 16);
-        expect(bytes).toBeInstanceOf(Uint8Array);
-        expect(bytes.length).toBe(16);
+        expect(bytes).toHaveLength(32);
+        expect(bytes).toMatch(/^[0-9a-f]+$/);
     });
 
     it('gerarTextoAleatorio deve gerar texto do tamanho correto', () => {
@@ -131,12 +132,36 @@ describe('Codificação Base64', () => {
     });
 });
 
-describe('Criptografia AES-256', () => {
+describe('Criptografia AES-256 com a interface da realização llvm', () => {
+    // Mesma referência usada pelos testes de execução da realização llvm.
+    const cifrarComoLlvm = (valor: string, chave: string, iv: string) => {
+        const nonce = iv ? crypto.createHash('md5').update(iv).digest().subarray(0, 12) : Buffer.alloc(12);
+        const cifra = crypto.createCipheriv('aes-256-gcm', crypto.createHash('sha256').update(chave).digest(), nonce);
+        return Buffer.concat([cifra.update(valor), cifra.final(), cifra.getAuthTag()]).toString('hex');
+    };
+
+    it('cifra como a realização llvm', async () => {
+        expect(await criptografarAes256(undefined, 'mensagem', 'chave', 'iv')).toBe(cifrarComoLlvm('mensagem', 'chave', 'iv'));
+        expect(await criptografarAes256(undefined, 'mensagem', 'chave', '')).toBe(cifrarComoLlvm('mensagem', 'chave', ''));
+        expect(await criptografarAes256(undefined, '', 'chave', 'iv')).toBe(cifrarComoLlvm('', 'chave', 'iv'));
+    });
+
+    it('decifra o que a realização llvm cifra, e retorna nulo se não conseguir', async () => {
+        expect(await descriptografarAes256({}, cifrarComoLlvm('olá', 'k', 'n'), 'k', 'n')).toBe('olá');
+        expect(await descriptografarAes256({}, cifrarComoLlvm('olá', 'k', ''), 'k', '')).toBe('olá');
+        const cifrado = cifrarComoLlvm('mensagem', 'chave', 'iv');
+        const alterado = cifrado.replace(/^../, (b) => (b === '00' ? '01' : '00'));
+        expect(await descriptografarAes256({}, alterado, 'chave', 'iv')).toBeNull();
+        expect(await descriptografarAes256({}, cifrado, 'outra chave', 'iv')).toBeNull();
+    });
+});
+
+describe('Criptografia AES-256 (forma anterior do node)', () => {
     const texto = 'Mensagem secreta';
     const chave = 'minha-chave-super-secreta-aqui!'; // 32 caracteres
 
     it('criptografarAes256 deve retornar objeto com campos corretos', async () => {
-        const resultado = await criptografarAes256(undefined, texto, chave);
+        const resultado = await criptografarAes256(undefined, texto, chave) as any;
         expect(resultado).toHaveProperty('textoCriptografado');
         expect(resultado).toHaveProperty('iv');
         expect(typeof resultado.textoCriptografado).toBe('string');
@@ -146,7 +171,7 @@ describe('Criptografia AES-256', () => {
     });
 
     it('descriptografarAes256 deve recuperar texto original', async () => {
-        const resultado = await criptografarAes256(undefined, texto, chave);
+        const resultado = await criptografarAes256(undefined, texto, chave) as any;
         const descriptografado = await descriptografarAes256(
             interpretadorDeMentirinha, 
             resultado.textoCriptografado,
@@ -157,21 +182,21 @@ describe('Criptografia AES-256', () => {
     });
 
     it('textos diferentes devem gerar criptografias diferentes', async () => {
-        const resultado1 = await criptografarAes256(undefined, 'texto1', chave);
-        const resultado2 = await criptografarAes256(undefined, 'texto2', chave);
+        const resultado1 = await criptografarAes256(undefined, 'texto1', chave) as any;
+        const resultado2 = await criptografarAes256(undefined, 'texto2', chave) as any;
         expect(resultado1.textoCriptografado).not.toBe(resultado2.textoCriptografado);
     });
 
     it('mesmo texto deve gerar IVs diferentes em criptografias diferentes', async () => {
-        const resultado1 = await criptografarAes256(undefined, texto, chave);
-        const resultado2 = await criptografarAes256(undefined, texto, chave);
+        const resultado1 = await criptografarAes256(undefined, texto, chave) as any;
+        const resultado2 = await criptografarAes256(undefined, texto, chave) as any;
         expect(resultado1.iv).not.toBe(resultado2.iv);
         expect(resultado1.textoCriptografado).not.toBe(resultado2.textoCriptografado);
     });
 
     it('API unificada - mesmo contrato em Node.js e navegador', async () => {
         // Este teste verifica que não precisamos passar authTag separadamente
-        const resultado = await criptografarAes256(undefined, texto, chave);
+        const resultado = await criptografarAes256(undefined, texto, chave) as any;
         
         // Deve funcionar sem passar authTag (API unificada)
         const descriptografado = await descriptografarAes256(
@@ -226,6 +251,23 @@ describe('Criptografia RSA (RSA-OAEP)', () => {
         expect(descriptografado).toBe(texto);
     });
 
+    it('usa OAEP com SHA-256 e hexadecimal, como na realização llvm', async () => {
+        const criptografado = (await criptografarRsa(undefined, 'olá', chavePublica)) as string;
+        expect(criptografado).toMatch(/^[0-9a-f]+$/);
+        const decifrado = crypto.privateDecrypt(
+            { key: chavePrivada, oaepHash: 'sha256' },
+            Buffer.from(criptografado, 'hex')
+        );
+        expect(decifrado.toString('utf8')).toBe('olá');
+    });
+
+    it('decifra textos do formato anterior (Base64, OAEP com SHA-1) e retorna nulo em caso de falha', async () => {
+        const anterior = crypto.publicEncrypt(chavePublica, Buffer.from('antigo')).toString('base64');
+        expect(await descriptografarRsa({}, anterior, chavePrivada)).toBe('antigo');
+        expect(await descriptografarRsa({}, '00', chavePrivada)).toBeNull();
+        expect(await descriptografarRsa({}, '00', 'não é uma chave')).toBeNull();
+    });
+
     it('ciclo completo de criptografia/descriptografia RSA', async () => {
         const textos = ['Olá', 'Teste 123', 'Dados sensíveis'];
         for (const texto of textos) {
@@ -263,30 +305,39 @@ describe('Assinatura Digital RSA (RSA-PSS)', () => {
 
     it('assinarRsa deve gerar assinatura', async () => {
         const texto = 'Documento importante';
-        const assinatura = await assinarRsa(undefined, texto, chavePrivada);
+        const assinatura = (await assinarRsa(undefined, texto, chavePrivada)) as string;
         expect(assinatura).toBeTruthy();
         expect(typeof assinatura).toBe('string');
     });
 
     it('verificarAssinaturaRsa deve validar assinatura correta', async () => {
         const texto = 'Documento importante';
-        const assinatura = await assinarRsa(undefined, texto, chavePrivada);
+        const assinatura = (await assinarRsa(undefined, texto, chavePrivada)) as string;
         const valida = await verificarAssinaturaRsa(undefined, texto, assinatura, chavePublica);
         expect(valida).toBe(true);
     });
 
     it('verificarAssinaturaRsa deve rejeitar assinatura inválida', async () => {
         const texto = 'Documento importante';
-        const assinatura = await assinarRsa(undefined, texto, chavePrivada);
+        const assinatura = (await assinarRsa(undefined, texto, chavePrivada)) as string;
         const textoAlterado = 'Documento importante modificado';
         const valida = await verificarAssinaturaRsa(undefined, textoAlterado, assinatura, chavePublica);
         expect(valida).toBe(false);
     });
 
+    it('assina em hexadecimal, como na realização llvm, e ainda verifica assinaturas em Base64', async () => {
+        const assinatura = (await assinarRsa(undefined, 'mensagem', chavePrivada)) as string;
+        expect(assinatura).toMatch(/^[0-9a-f]+$/);
+        expect(crypto.verify('sha256', Buffer.from('mensagem'), chavePublica, Buffer.from(assinatura, 'hex'))).toBe(true);
+        const anterior = crypto.sign('sha256', Buffer.from('mensagem'), chavePrivada).toString('base64');
+        expect(await verificarAssinaturaRsa(undefined, 'mensagem', anterior, chavePublica)).toBe(true);
+        expect(await verificarAssinaturaRsa(undefined, 'outra', anterior, chavePublica)).toBe(false);
+    });
+
     it('verificarAssinaturaRsa deve rejeitar assinatura adulterada', async () => {
         const texto = 'Documento importante';
-        const assinatura = await assinarRsa(undefined, texto, chavePrivada);
-        const assinaturaAlterada = assinatura.slice(0, -5) + 'XXXXX';
+        const assinatura = (await assinarRsa(undefined, texto, chavePrivada)) as string;
+        const assinaturaAlterada = (assinatura as string).slice(0, -5) + 'XXXXX';
         const valida = await verificarAssinaturaRsa(undefined, texto, assinaturaAlterada, chavePublica);
         expect(valida).toBe(false);
     });
@@ -294,7 +345,7 @@ describe('Assinatura Digital RSA (RSA-PSS)', () => {
     it('ciclo completo de assinatura/verificação', async () => {
         const documentos = ['Doc 1', 'Contrato importante', 'Dados críticos'];
         for (const doc of documentos) {
-            const assinatura = await assinarRsa(undefined, doc, chavePrivada);
+            const assinatura = (await assinarRsa(undefined, doc, chavePrivada)) as string;
             const valida = await verificarAssinaturaRsa(undefined, doc, assinatura, chavePublica);
             expect(valida).toBe(true);
         }
@@ -530,5 +581,36 @@ describe('ROT-N (Cifra de César)', () => {
             const decifrado = decifrarRotN(undefined, cifrado, d);
             expect(decifrado).toBe(texto);
         }
+    });
+});
+
+describe('Chaves RSA em PEM, como na realização llvm', () => {
+    it('gerarChavePrivadaRsa gera chave PKCS#8 com o tamanho pedido', async () => {
+        const privada = await gerarChavePrivadaRsa(undefined, 1024);
+        expect(privada).toMatch(/^-----BEGIN PRIVATE KEY-----\n/);
+        const chave = require('crypto').createPrivateKey(privada);
+        expect(chave.asymmetricKeyDetails.modulusLength).toBe(1024);
+    });
+
+    it('derivarChavePublicaRsa produz a chave pública que decifra o que a privada cifra', async () => {
+        const privada = await gerarChavePrivadaRsa(undefined, 2048);
+        const publica = await derivarChavePublicaRsa(undefined, privada);
+        expect(publica).toMatch(/^-----BEGIN PUBLIC KEY-----\n/);
+        const criptografado = await criptografarRsa(undefined, 'ida e volta', publica);
+        expect(await descriptografarRsa({}, criptografado, privada)).toBe('ida e volta');
+        const assinatura = (await assinarRsa(undefined, 'mensagem', privada)) as string;
+        expect(await verificarAssinaturaRsa(undefined, 'mensagem', assinatura, publica)).toBe(true);
+    });
+});
+
+describe('Assinaturas publicadas', () => {
+    it('publica as assinaturas da realização llvm e mantém as do node para o avaliador sintático', () => {
+        const { DeleguaModuloCriptografia: m } = require('../fontes/delegua-modulo');
+        expect(m.criptografarAes256.tipoRetornoPublicado).toBe('texto');
+        expect(m.criptografarAes256.argumentosPublicados.map((a: any) => a.nome)).toEqual(['texto', 'chave', 'iv']);
+        expect(m.criptografarAes256.argumentos).toHaveLength(2);
+        expect(m.gerarBytesAleatorios.tipoRetorno).toBe('texto');
+        expect(m.criptografarEmMeninoDoAcre.argumentosPublicados).toEqual([{ nome: 'texto', tipo: 'texto' }]);
+        expect(m.descriptografarDeMeninoDoAcre.argumentosPublicados).toEqual([{ nome: 'texto', tipo: 'texto' }]);
     });
 });

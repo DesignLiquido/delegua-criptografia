@@ -2,7 +2,16 @@ import { md5, sha1, sha256, hmacSha256, hmacSha512, sha512 } from "./hashes";
 import { gerarBytesAleatorios, gerarTextoAleatorio, gerarUuid } from "./aleatorios";
 import { codificarBase64, decodificarBase64 } from "./base64";
 import { criptografarAes256, descriptografarAes256 } from "./aes";
-import { assinarRsa, criptografarRsa, gerarParChavesRsa, gerarParChavesRsaAssinatura, verificarAssinaturaRsa } from "./rsa";
+import {
+    assinarRsa,
+    criptografarRsa,
+    derivarChavePublicaRsa,
+    descriptografarRsa,
+    gerarChavePrivadaRsa,
+    gerarParChavesRsa,
+    gerarParChavesRsaAssinatura,
+    verificarAssinaturaRsa,
+} from "./rsa";
 import { derivarChavePbkdf2 } from "./pbkdf2";
 import { cifrarXor, decifrarRotN, decifrarXor, rot13, rotN } from "./educacionais";
 import { gerarSalt } from "./salt";
@@ -107,17 +116,17 @@ export const DeleguaModuloCriptografia = {
         exemploCodigo: 'criptografia.hmacSha512("mensagem", "chave-secreta")'
     },
     gerarBytesAleatorios: {
-        tipoRetorno: 'bytes',
+        tipoRetorno: 'texto',
         funcao: gerarBytesAleatorios,
         argumentos: [{ nome: 'tamanho', tipo: 'inteiro' }],
         documentacao:
             `# \`criptografia.gerarBytesAleatorios(tamanho)\`\n\n` +
-            'Gera bytes aleatórios criptograficamente seguros.\n' +
+            'Gera bytes aleatórios criptograficamente seguros, em texto hexadecimal (o dobro de caracteres).\n' +
             '\n\n ## Exemplo de Código\n' +
             '\n\n```delegua\n' +
             'var criptografia = importar("criptografia")\n' +
             'var bytes = criptografia.gerarBytesAleatorios(16)\n' +
-            `escreva(bytes) // Gera 16 bytes aleatórios\n` +
+            `escreva(bytes) // 16 bytes aleatórios, em 32 caracteres hexadecimais\n` +
             '```\n',
         exemploCodigo: 'criptografia.gerarBytesAleatorios(16)'
     },
@@ -183,26 +192,32 @@ export const DeleguaModuloCriptografia = {
         exemploCodigo: 'criptografia.decodificarBase64("VGV4dG8gY29kaWZpY2Fkbw==")'
     },
     criptografarAes256: {
-        tipoRetorno: 'dicionário',
+        // Chamada com dois argumentos: forma anterior do node, que retorna um dicionário.
+        tipoRetorno: 'qualquer',
+        tipoRetornoPublicado: 'texto',
         funcao: criptografarAes256,
         argumentos: [
             { nome: 'texto', tipo: 'texto' },
             { nome: 'chave', tipo: 'texto' }
         ],
+        argumentosPublicados: [
+            { nome: 'texto', tipo: 'texto' },
+            { nome: 'chave', tipo: 'texto' },
+            { nome: 'iv', tipo: 'texto' }
+        ],
         documentacao:
-            `# \`criptografia.criptografarAes256(texto, chave)\`\n\n` +
-            'Criptografa um texto usando AES-256-GCM (modo autenticado).\n' +  // Changed: CBC → GCM
-            'O authTag é automaticamente incluído no resultado para garantir segurança em ambos os ambientes.\n\n' +  // Added
+            `# \`criptografia.criptografarAes256(texto, chave, iv)\`\n\n` +
+            'Criptografa um texto usando AES-256-GCM (modo autenticado), como na realização llvm.\n' +
+            'A chave AES é o SHA-256 de `chave`, e o vetor de inicialização, os 12 primeiros bytes do MD5 de `iv`.\n' +
+            'Retorna os dados cifrados seguidos da etiqueta de autenticação, em hexadecimal.\n\n' +
+            'Sem `iv`, vale a forma anterior do node: o resultado é um dicionário com `textoCriptografado` (Base64) e `iv` (hexadecimal, aleatório).\n' +
             '\n\n ## Exemplo de Código\n' +
             '\n\n```delegua\n' +
             'var criptografia = importar("criptografia")\n' +
-            'var texto = "Mensagem secreta"\n' +
-            'var chave = "minha-chave-super-secreta-aqui!" // 32 caracteres\n' +
-            `var resultado = criptografia.criptografarAes256(texto, chave)\n` +
-            `escreva(resultado.textoCriptografado) // Texto criptografado (com authTag embutido)\n` +  // Changed
-            `escreva(resultado.iv) // Vetor de inicialização\n` +
+            'var cifrado = criptografia.criptografarAes256("Mensagem secreta", "minha-chave", "meu-iv")\n' +
+            `escreva(cifrado) // Texto hexadecimal\n` +
             '```\n',
-        exemploCodigo: 'criptografia.criptografarAes256("Mensagem secreta", "chave-de-32-caracteres-exatos!")'
+        exemploCodigo: 'criptografia.criptografarAes256("Mensagem secreta", "minha-chave", "meu-iv")'
     },
     descriptografarAes256: {
         tipoRetorno: 'texto',
@@ -214,21 +229,14 @@ export const DeleguaModuloCriptografia = {
         ],
         documentacao:
             `# \`criptografia.descriptografarAes256(textoCriptografado, chave, iv)\`\n\n` +
-            'Descriptografa um texto criptografado com AES-256-GCM.\n' +  // Changed: CBC → GCM
-            'O authTag é automaticamente extraído do texto criptografado - não é necessário passá-lo separadamente.\n' +  // Added
-            'API unificada: funciona identicamente em Node.js e navegadores.\n\n' +  // Added
+            'Descriptografa um texto criptografado com AES-256-GCM por `criptografarAes256(texto, chave, iv)`,\n' +
+            'com a mesma chave e o mesmo `iv`. Retorna `nulo` se o texto não puder ser decifrado.\n' +
+            'Também decifra a forma anterior do node: `textoCriptografado` e `iv` do dicionário que ela retornava.\n\n' +
             '\n\n ## Exemplo de Código\n' +
             '\n\n```delegua\n' +
             'var criptografia = importar("criptografia")\n' +
-            'var chave = "minha-chave-super-secreta-aqui!"\n' +
-            'var resultado = criptografia.criptografarAes256("Mensagem secreta", chave)\n' +
-            '\n' +  // Added line break for clarity
-            '// Descriptografar - mesma API em Node.js e navegador!\n' +  // Added
-            `var descriptografado = criptografia.descriptografarAes256(\n` +  // Changed: multiline
-            `    resultado.textoCriptografado,\n` +
-            `    chave,\n` +
-            `    resultado.iv\n` +
-            `)\n` +
+            'var cifrado = criptografia.criptografarAes256("Mensagem secreta", "minha-chave", "meu-iv")\n' +
+            `var descriptografado = criptografia.descriptografarAes256(cifrado, "minha-chave", "meu-iv")\n` +
             `escreva(descriptografado) // "Mensagem secreta"\n` +
             '```\n',
         exemploCodigo: 'criptografia.descriptografarAes256(textoCriptografado, chave, iv)'
@@ -266,6 +274,42 @@ export const DeleguaModuloCriptografia = {
             '```\n',
         exemploCodigo: 'criptografia.gerarParChavesRsa(2048)'
     },
+    gerarChavePrivadaRsa: {
+        tipoRetorno: 'texto',
+        funcao: gerarChavePrivadaRsa,
+        argumentos: [{ nome: 'bits', tipo: 'inteiro' }],
+        documentacao:
+            `# \`criptografia.gerarChavePrivadaRsa(bits)\`\n\n` +
+            'Gera uma chave privada RSA com o número de bits informado, em formato PEM.\n' +
+            '\n\n ## Exemplo de Código\n' +
+            '\n\n```delegua\n' +
+            'var criptografia = importar("criptografia")\n' +
+            'var privada = criptografia.gerarChavePrivadaRsa(2048)\n' +
+            'var publica = criptografia.derivarChavePublicaRsa(privada)\n' +
+            '```\n',
+        exemploCodigo: 'criptografia.gerarChavePrivadaRsa(2048)'
+    },
+    derivarChavePublicaRsa: {
+        tipoRetorno: 'texto',
+        funcao: derivarChavePublicaRsa,
+        argumentos: [{ nome: 'chavePrivada', tipo: 'texto' }],
+        documentacao:
+            `# \`criptografia.derivarChavePublicaRsa(chavePrivada)\`\n\n` +
+            'Chave pública RSA (PEM) correspondente à chave privada.\n',
+        exemploCodigo: 'criptografia.derivarChavePublicaRsa(chavePrivada)'
+    },
+    descriptografarRsa: {
+        tipoRetorno: 'texto',
+        funcao: descriptografarRsa,
+        argumentos: [
+            { nome: 'textoCriptografado', tipo: 'texto' },
+            { nome: 'chavePrivada', tipo: 'texto' }
+        ],
+        documentacao:
+            `# \`criptografia.descriptografarRsa(textoCriptografado, chavePrivada)\`\n\n` +
+            'Decifra, com a chave privada RSA, o texto produzido por `criptografarRsa`.\n',
+        exemploCodigo: 'criptografia.descriptografarRsa(criptografado, chavePrivada)'
+    },
     criptografarRsa: {
         tipoRetorno: 'texto',
         funcao: criptografarRsa,
@@ -282,7 +326,7 @@ export const DeleguaModuloCriptografia = {
             'var par = criptografia.gerarParChavesRsa(2048)\n' +
             'var texto = "Mensagem confidencial"\n' +
             `var criptografado = criptografia.criptografarRsa(texto, par.chavePublica)\n` +
-            `escreva(criptografado) // Texto criptografado em Base64\n` +
+            `escreva(criptografado) // RSA-OAEP com SHA-256, em hexadecimal\n` +
             '```\n',
         exemploCodigo: 'criptografia.criptografarRsa("Mensagem confidencial", chavePublica)'
     },
@@ -302,7 +346,7 @@ export const DeleguaModuloCriptografia = {
             'var par = criptografia.gerarParChavesRsa(2048)\n' +
             'var texto = "Documento importante"\n' +
             `var assinatura = criptografia.assinarRsa(texto, par.chavePrivada)\n` +
-            `escreva(assinatura) // Assinatura em Base64\n` +
+            `escreva(assinatura) // Assinatura (SHA-256), em hexadecimal\n` +
             '```\n',
         exemploCodigo: 'criptografia.assinarRsa("Documento importante", chavePrivada)'
     },
@@ -489,6 +533,8 @@ export const DeleguaModuloCriptografia = {
             { nome: 'texto', tipo: 'texto' },
             { nome: 'opcoes', tipo: 'dicionário', opcional: true }
         ],
+        // A realização llvm tem só o tema rúnico, sem opções.
+        argumentosPublicados: [{ nome: 'texto', tipo: 'texto' }],
         documentacao:
             `# \`criptografia.criptografarEmMeninoDoAcre(texto)\`\n\n` +
             'Criptografa texto latino (a–z, A–Z) em símbolos do tema escolhido (rúnico ou alquímico).' +
@@ -505,11 +551,13 @@ export const DeleguaModuloCriptografia = {
         tipoRetorno: 'texto',
         funcao: descriptografarDeMeninoDoAcre,
         argumentos: [
-            { nome: 'textoCifrado', tipo: 'texto' },
+            { nome: 'texto', tipo: 'texto' },
             { nome: 'opcoes', tipo: 'dicionário', opcional: true }
         ],
+        // A realização llvm tem só o tema rúnico, sem opções.
+        argumentosPublicados: [{ nome: 'texto', tipo: 'texto' }],
         documentacao:
-            `# \`criptografia.descriptografarDeMeninoDoAcre(textoCifrado)\`\n\n` +
+            `# \`criptografia.descriptografarDeMeninoDoAcre(texto)\`\n\n` +
             'Descriptografa texto cifrado em símbolos do tema escolhido (rúnico ou alquímico) de volta para texto latino.' +
             '\n\n ## Exemplo de Código\n' +
             '\n\n```delegua\n' +
@@ -518,6 +566,6 @@ export const DeleguaModuloCriptografia = {
             `var original = criptografia.descriptografarDeMeninoDoAcre(cifrado, {"tema": "alquimico"})\n` +
             `escreva(original) // "Busquem conhecimento"\n` +
             '```\n',
-        exemploCodigo: 'criptografia.descriptografarDeMeninoDoAcre(textoCifrado)'
+        exemploCodigo: 'criptografia.descriptografarDeMeninoDoAcre(texto)'
     }
 }
