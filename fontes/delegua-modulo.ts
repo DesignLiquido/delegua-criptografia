@@ -109,7 +109,7 @@ export const DeleguaModuloCriptografia = {
     gerarBytesAleatorios: {
         tipoRetorno: 'bytes',
         funcao: gerarBytesAleatorios,
-        argumentos: [{ nome: 'tamanho', tipo: 'numero' }],
+        argumentos: [{ nome: 'tamanho', tipo: 'inteiro' }],
         documentacao:
             `# \`criptografia.gerarBytesAleatorios(tamanho)\`\n\n` +
             'Gera bytes aleatórios criptograficamente seguros.\n' +
@@ -124,7 +124,7 @@ export const DeleguaModuloCriptografia = {
     gerarTextoAleatorio: {
         tipoRetorno: 'texto',
         funcao: gerarTextoAleatorio,
-        argumentos: [{ nome: 'tamanho', tipo: 'numero' }],
+        argumentos: [{ nome: 'tamanho', tipo: 'inteiro' }],
         documentacao:
             `# \`criptografia.gerarTextoAleatorio(tamanho)\`\n\n` +
             'Gera uma string aleatória em formato hexadecimal.\n' +
@@ -236,7 +236,7 @@ export const DeleguaModuloCriptografia = {
     gerarParChavesRsa: {
         tipoRetorno: 'dicionário',
         funcao: gerarParChavesRsa,
-        argumentos: [{ nome: 'tamanhoChave', tipo: 'numero' }],
+        argumentos: [{ nome: 'tamanhoChave', tipo: 'inteiro' }],
         documentacao:
             `# \`criptografia.gerarParChavesRsa(tamanhoChave)\`\n\n` +
             'Gera um par de chaves RSA (pública e privada).\n' +
@@ -252,7 +252,7 @@ export const DeleguaModuloCriptografia = {
     gerarParChavesRsaAssinatura: {
         tipoRetorno: 'dicionário',
         funcao: gerarParChavesRsaAssinatura,
-        argumentos: [{ nome: 'tamanhoModulo', tipo: 'numero' }],
+        argumentos: [{ nome: 'tamanhoModulo', tipo: 'inteiro' }],
         documentacao:
             `# \`criptografia.gerarParChavesRsaAssinatura(tamanhoModulo)\`\n\n` +
             'Gera um par de chaves RSA (pública e privada) para assinatura digital.\n' +
@@ -334,8 +334,8 @@ export const DeleguaModuloCriptografia = {
         argumentos: [
             { nome: 'senha', tipo: 'texto' },
             { nome: 'sal', tipo: 'texto' },
-            { nome: 'iteracoes', tipo: 'número', opcional: true, valorPadrao: 100000 },
-            { nome: 'tamanhoChave', tipo: 'número', opcional: true, valorPadrao: 32 }
+            { nome: 'iteracoes', tipo: 'inteiro', opcional: true, valorPadrao: 100000 },
+            { nome: 'tamanhoChave', tipo: 'inteiro', opcional: true, valorPadrao: 32 }
         ],
         documentacao:
             `# \`criptografia.derivarChavePbkdf2(senha, sal, iteracoes?, tamanhoChave?)\`\n\n` +
@@ -354,7 +354,7 @@ export const DeleguaModuloCriptografia = {
         tipoRetorno: 'texto',
         funcao: gerarSalt,
         argumentos: [
-            { nome: 'tamanho', tipo: 'numero', opcional: true, valorPadrao: 16 }
+            { nome: 'tamanho', tipo: 'inteiro', opcional: true, valorPadrao: 16 }
         ],
         documentacao:
             `# \`criptografia.gerarSalt(tamanho?)\`\n\n` +
@@ -443,7 +443,7 @@ export const DeleguaModuloCriptografia = {
         funcao: rotN,
         argumentos: [
             { nome: 'texto', tipo: 'texto' },
-            { nome: 'deslocamento', tipo: 'numero' }
+            { nome: 'deslocamento', tipo: 'inteiro' }
         ],
         documentacao:
             `# \`criptografia.rotN(texto, deslocamento)\`\n\n` +
@@ -467,7 +467,7 @@ export const DeleguaModuloCriptografia = {
         funcao: decifrarRotN,
         argumentos: [
             { nome: 'texto', tipo: 'texto' },
-            { nome: 'deslocamento', tipo: 'numero' }
+            { nome: 'deslocamento', tipo: 'inteiro' }
         ],
         documentacao:
             `# \`criptografia.decifrarRotN(texto, deslocamento)\`\n\n` +
