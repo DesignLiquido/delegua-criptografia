@@ -2,7 +2,16 @@ import { md5, sha1, sha256, hmacSha256, hmacSha512, sha512 } from "./hashes";
 import { gerarBytesAleatorios, gerarTextoAleatorio, gerarUuid } from "./aleatorios";
 import { codificarBase64, decodificarBase64 } from "./base64";
 import { criptografarAes256, descriptografarAes256 } from "./aes";
-import { assinarRsa, criptografarRsa, gerarParChavesRsa, gerarParChavesRsaAssinatura, verificarAssinaturaRsa } from "./rsa";
+import {
+    assinarRsa,
+    criptografarRsa,
+    derivarChavePublicaRsa,
+    descriptografarRsa,
+    gerarChavePrivadaRsa,
+    gerarParChavesRsa,
+    gerarParChavesRsaAssinatura,
+    verificarAssinaturaRsa,
+} from "./rsa";
 import { derivarChavePbkdf2 } from "./pbkdf2";
 import { cifrarXor, decifrarRotN, decifrarXor, rot13, rotN } from "./educacionais";
 import { gerarSalt } from "./salt";
@@ -265,6 +274,42 @@ export const DeleguaModuloCriptografia = {
             `escreva(valida) // verdadeiro\n` +
             '```\n',
         exemploCodigo: 'criptografia.gerarParChavesRsa(2048)'
+    },
+    gerarChavePrivadaRsa: {
+        tipoRetorno: 'texto',
+        funcao: gerarChavePrivadaRsa,
+        argumentos: [{ nome: 'bits', tipo: 'inteiro' }],
+        documentacao:
+            `# \`criptografia.gerarChavePrivadaRsa(bits)\`\n\n` +
+            'Gera uma chave privada RSA com o número de bits informado, em formato PEM.\n' +
+            '\n\n ## Exemplo de Código\n' +
+            '\n\n```delegua\n' +
+            'var criptografia = importar("criptografia")\n' +
+            'var privada = criptografia.gerarChavePrivadaRsa(2048)\n' +
+            'var publica = criptografia.derivarChavePublicaRsa(privada)\n' +
+            '```\n',
+        exemploCodigo: 'criptografia.gerarChavePrivadaRsa(2048)'
+    },
+    derivarChavePublicaRsa: {
+        tipoRetorno: 'texto',
+        funcao: derivarChavePublicaRsa,
+        argumentos: [{ nome: 'chavePrivada', tipo: 'texto' }],
+        documentacao:
+            `# \`criptografia.derivarChavePublicaRsa(chavePrivada)\`\n\n` +
+            'Chave pública RSA (PEM) correspondente à chave privada.\n',
+        exemploCodigo: 'criptografia.derivarChavePublicaRsa(chavePrivada)'
+    },
+    descriptografarRsa: {
+        tipoRetorno: 'texto',
+        funcao: descriptografarRsa,
+        argumentos: [
+            { nome: 'textoCriptografado', tipo: 'texto' },
+            { nome: 'chavePrivada', tipo: 'texto' }
+        ],
+        documentacao:
+            `# \`criptografia.descriptografarRsa(textoCriptografado, chavePrivada)\`\n\n` +
+            'Decifra, com a chave privada RSA, o texto produzido por `criptografarRsa`.\n',
+        exemploCodigo: 'criptografia.descriptografarRsa(criptografado, chavePrivada)'
     },
     criptografarRsa: {
         tipoRetorno: 'texto',

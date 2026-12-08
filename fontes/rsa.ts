@@ -110,9 +110,10 @@ export async function criptografarRsa(interpretador: any, texto: string, chavePu
  * @param chavePrivada Chave privada RSA em formato PEM (Node.js) ou CryptoKey (Browser)
  * @returns Texto descriptografado
  */
-export async function descriptografarRsa(interpretador: { resolverValor: (valor: any) => any }, textoCriptografado: any, chavePrivada: any): Promise<string> {
-    const chavePrivadaResolvida = interpretador.resolverValor(chavePrivada);
-    const textoCriptografadoResolvido = interpretador.resolverValor(textoCriptografado);
+export async function descriptografarRsa(interpretador: { resolverValor?: (valor: any) => any }, textoCriptografado: any, chavePrivada: any): Promise<string> {
+    const resolver = (valor: any) => (interpretador?.resolverValor ? interpretador.resolverValor(valor) : valor);
+    const chavePrivadaResolvida = resolver(chavePrivada);
+    const textoCriptografadoResolvido = resolver(textoCriptografado);
 
     if (noNode && nodeCrypto) {
         const buffer = Buffer.from(textoCriptografadoResolvido, 'base64');
@@ -209,4 +210,76 @@ export async function verificarAssinaturaRsa(
     }
     
     throw new Error('Verificação de assinatura RSA não disponível neste ambiente');
+}
+/** Codifica bytes DER em PEM, com linhas de 64 caracteres. */
+function derParaPem(der: ArrayBuffer, rotulo: string): string {
+    const base64 = btoa(String.fromCharCode(...new Uint8Array(der)));
+    const linhas = base64.match(/.{1,64}/g) || [];
+    return `-----BEGIN ${rotulo}-----\n${linhas.join('\n')}\n-----END ${rotulo}-----\n`;
+}
+
+/** Bytes DER de um texto PEM. */
+function pemParaDer(pem: string): ArrayBuffer {
+    const base64 = pem.replace(/-----(BEGIN|END) [^-]+-----/g, '').replace(/\s+/g, '');
+    return Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer;
+}
+
+/**
+ * Gera uma chave privada RSA, em formato PEM (PKCS#8), como na realização llvm.
+ * @param bits Tamanho do módulo, em bits.
+ * @returns A chave privada em PEM.
+ */
+export async function gerarChavePrivadaRsa(interpretador: any, bits: number): Promise<string> {
+    if (noNode && nodeCrypto) {
+        const { privateKey } = nodeCrypto.generateKeyPairSync('rsa', {
+            modulusLength: bits,
+            privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+            publicKeyEncoding: { type: 'spki', format: 'pem' },
+        });
+        return privateKey;
+    }
+
+    if (noNavegador && crypto.subtle) {
+        const par = await crypto.subtle.generateKey(
+            { name: 'RSA-OAEP', modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+            true,
+            ['encrypt', 'decrypt']
+        );
+        return derParaPem(await crypto.subtle.exportKey('pkcs8', par.privateKey), 'PRIVATE KEY');
+    }
+
+    throw new Error('Geração de chaves RSA não disponível neste ambiente');
+}
+
+/**
+ * Chave pública RSA, em formato PEM (SPKI), correspondente a uma chave privada em PEM.
+ * @param chavePrivada Chave privada RSA em PEM (PKCS#8 ou PKCS#1).
+ * @returns A chave pública em PEM.
+ */
+export async function derivarChavePublicaRsa(interpretador: any, chavePrivada: string): Promise<string> {
+    if (noNode && nodeCrypto) {
+        return nodeCrypto.createPublicKey(chavePrivada).export({ type: 'spki', format: 'pem' });
+    }
+
+    if (noNavegador && crypto.subtle) {
+        // A Web Crypto não deriva a chave pública: ela é montada a partir do módulo e do expoente.
+        const privada = await crypto.subtle.importKey(
+            'pkcs8',
+            pemParaDer(chavePrivada),
+            { name: 'RSA-OAEP', hash: 'SHA-256' },
+            true,
+            ['decrypt']
+        );
+        const { kty, n, e } = await crypto.subtle.exportKey('jwk', privada);
+        const publica = await crypto.subtle.importKey(
+            'jwk',
+            { kty, n, e, ext: true },
+            { name: 'RSA-OAEP', hash: 'SHA-256' },
+            true,
+            ['encrypt']
+        );
+        return derParaPem(await crypto.subtle.exportKey('spki', publica), 'PUBLIC KEY');
+    }
+
+    throw new Error('Derivação de chave pública RSA não disponível neste ambiente');
 }

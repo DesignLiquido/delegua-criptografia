@@ -2,7 +2,7 @@ import { md5, sha1, sha256, sha512, hmacSha256, hmacSha512 } from '../fontes/has
 import { gerarBytesAleatorios, gerarTextoAleatorio, gerarUuid } from '../fontes/aleatorios';
 import { codificarBase64, decodificarBase64 } from '../fontes/base64';
 import { criptografarAes256, descriptografarAes256 } from '../fontes/aes';
-import { gerarParChavesRsa, gerarParChavesRsaAssinatura, criptografarRsa, descriptografarRsa, assinarRsa, verificarAssinaturaRsa } from '../fontes/rsa';
+import { gerarParChavesRsa, gerarParChavesRsaAssinatura, criptografarRsa, descriptografarRsa, assinarRsa, verificarAssinaturaRsa, gerarChavePrivadaRsa, derivarChavePublicaRsa } from '../fontes/rsa';
 import { derivarChavePbkdf2 } from '../fontes/pbkdf2';
 import { gerarSalt } from '../fontes/salt';
 import { cifrarXor, decifrarXor, rot13, rotN, decifrarRotN } from '../fontes/educacionais';
@@ -530,5 +530,24 @@ describe('ROT-N (Cifra de César)', () => {
             const decifrado = decifrarRotN(undefined, cifrado, d);
             expect(decifrado).toBe(texto);
         }
+    });
+});
+
+describe('Chaves RSA em PEM, como na realização llvm', () => {
+    it('gerarChavePrivadaRsa gera chave PKCS#8 com o tamanho pedido', async () => {
+        const privada = await gerarChavePrivadaRsa(undefined, 1024);
+        expect(privada).toMatch(/^-----BEGIN PRIVATE KEY-----\n/);
+        const chave = require('crypto').createPrivateKey(privada);
+        expect(chave.asymmetricKeyDetails.modulusLength).toBe(1024);
+    });
+
+    it('derivarChavePublicaRsa produz a chave pública que decifra o que a privada cifra', async () => {
+        const privada = await gerarChavePrivadaRsa(undefined, 2048);
+        const publica = await derivarChavePublicaRsa(undefined, privada);
+        expect(publica).toMatch(/^-----BEGIN PUBLIC KEY-----\n/);
+        const criptografado = await criptografarRsa(undefined, 'ida e volta', publica);
+        expect(await descriptografarRsa({}, criptografado, privada)).toBe('ida e volta');
+        const assinatura = await assinarRsa(undefined, 'mensagem', privada);
+        expect(await verificarAssinaturaRsa(undefined, 'mensagem', assinatura, publica)).toBe(true);
     });
 });
